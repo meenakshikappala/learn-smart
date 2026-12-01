@@ -42,7 +42,7 @@ export const HrInterviewView: React.FC<HrInterviewViewProps> = ({
   const completedCount = Object.values(hrState.completed).filter(Boolean).length;
   const totalCount = HR_QUESTIONS.length;
 
-  const badge = HR_LEVEL_LABELS[hrState.level];
+  const badge = HR_LEVEL_LABELS[hrState.level] ?? HR_LEVEL_LABELS.easy;
   const draftText = currentQuestion ? hrState.drafts[currentQuestion.num] || '' : '';
   const isRevealed = currentQuestion ? !!hrState.revealed[currentQuestion.num] : false;
   const isCompleted = currentQuestion ? !!hrState.completed[currentQuestion.num] : false;

@@ -46,8 +46,8 @@ export const AptitudeView: React.FC<AptitudeViewProps> = ({
     const dataset = isApt ? APTITUDE_PRACTICE : REASONING_PRACTICE;
     const state = quizState[track];
     const levelKey = `level${state.level}` as 'level1' | 'level2' | 'level3';
-    const questions = dataset[levelKey];
-    const meta = LEVEL_META[state.level];
+    const questions = dataset[levelKey] ?? dataset.level1;
+    const meta = LEVEL_META[state.level] ?? LEVEL_META[1];
 
     let score = 0;
     if (state.evaluated) {

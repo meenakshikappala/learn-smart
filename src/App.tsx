@@ -1,11 +1,18 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { AuthView } from './components/AuthView';
-import { AptitudeView } from './components/AptitudeView';
 import { CoreSubjectsView } from './components/CoreSubjectsView';
-import { HrInterviewView } from './components/HrInterviewView';
 import { Navbar } from './components/Navbar';
-import { SubjectWorkspaceView } from './components/SubjectWorkspaceView';
 import { HR_QUESTIONS, SUBJECTS_BY_KEY } from './data/portalData';
+
+const SubjectWorkspaceView = lazy(() =>
+  import('./components/SubjectWorkspaceView').then((m) => ({ default: m.SubjectWorkspaceView }))
+);
+const AptitudeView = lazy(() =>
+  import('./components/AptitudeView').then((m) => ({ default: m.AptitudeView }))
+);
+const HrInterviewView = lazy(() =>
+  import('./components/HrInterviewView').then((m) => ({ default: m.HrInterviewView }))
+);
 import type {
   HrLevel,
   HrState,
@@ -21,19 +28,6 @@ const SESSION_STORAGE_KEY = 'slp_session';
 const HR_STORAGE_KEY = 'slp_hr_state';
 const QUIZ_STORAGE_KEY = 'slp_quiz_state';
 
-const DEFAULT_HR_STATE: HrState = {
-  level: 'easy',
-  indexByLevel: { easy: 0, medium: 0, hard: 0 },
-  drafts: {},
-  revealed: {},
-  completed: {},
-};
-
-const DEFAULT_QUIZ_STATE: Record<QuizTrack, QuizTrackState> = {
-  apt: { level: 1, answers: {}, evaluated: false },
-  reason: { level: 1, answers: {}, evaluated: false },
-};
-
 function readJson<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -42,6 +36,44 @@ function readJson<T>(key: string, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+function readHrState(): HrState {
+  const parsed = readJson<Partial<HrState>>(HR_STORAGE_KEY, {});
+  const level: HrLevel =
+    parsed.level === 'easy' || parsed.level === 'medium' || parsed.level === 'hard'
+      ? parsed.level
+      : 'easy';
+  return {
+    level,
+    indexByLevel: {
+      easy: parsed.indexByLevel?.easy ?? 0,
+      medium: parsed.indexByLevel?.medium ?? 0,
+      hard: parsed.indexByLevel?.hard ?? 0,
+    },
+    drafts: parsed.drafts && typeof parsed.drafts === 'object' ? parsed.drafts : {},
+    revealed: parsed.revealed && typeof parsed.revealed === 'object' ? parsed.revealed : {},
+    completed: parsed.completed && typeof parsed.completed === 'object' ? parsed.completed : {},
+  };
+}
+
+function readQuizState(): Record<QuizTrack, QuizTrackState> {
+  const parsed = readJson<Partial<Record<QuizTrack, Partial<QuizTrackState>>>>(
+    QUIZ_STORAGE_KEY,
+    {}
+  );
+  const normalizeTrack = (track?: Partial<QuizTrackState>): QuizTrackState => {
+    const lvl = track?.level;
+    return {
+      level: lvl === 1 || lvl === 2 || lvl === 3 ? lvl : 1,
+      answers: track?.answers && typeof track.answers === 'object' ? track.answers : {},
+      evaluated: Boolean(track?.evaluated),
+    };
+  };
+  return {
+    apt: normalizeTrack(parsed.apt),
+    reason: normalizeTrack(parsed.reason),
+  };
 }
 
 function writeJson<T>(key: string, value: T): void {
@@ -64,11 +96,9 @@ export default function App() {
   const [activePane, setActivePane] = useState<MainPane>('core-subjects');
   const [selectedSubjectKey, setSelectedSubjectKey] = useState<SubjectKey | null>(null);
 
-  const [hrState, setHrState] = useState<HrState>(() =>
-    readJson<HrState>(HR_STORAGE_KEY, DEFAULT_HR_STATE)
-  );
+  const [hrState, setHrState] = useState<HrState>(() => readHrState());
   const [quizState, setQuizState] = useState<Record<QuizTrack, QuizTrackState>>(() =>
-    readJson<Record<QuizTrack, QuizTrackState>>(QUIZ_STORAGE_KEY, DEFAULT_QUIZ_STATE)
+    readQuizState()
   );
 
   useEffect(() => {
@@ -260,37 +290,45 @@ export default function App() {
       />
 
       <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-8 py-8 sm:py-10">
-        {activePane === 'core-subjects' && (
-          <CoreSubjectsView onSelectSubject={handleSelectSubject} />
-        )}
+        <Suspense
+          fallback={
+            <div className="bg-white border border-slate-200 rounded-2xl p-8 text-sm text-slate-500">
+              Loading module...
+            </div>
+          }
+        >
+          {activePane === 'core-subjects' && (
+            <CoreSubjectsView onSelectSubject={handleSelectSubject} />
+          )}
 
-        {activePane === 'subject-workspace' && activeSubject && (
-          <SubjectWorkspaceView
-            subject={activeSubject}
-            onBack={() => handleNavigate('core-subjects')}
-          />
-        )}
+          {activePane === 'subject-workspace' && activeSubject && (
+            <SubjectWorkspaceView
+              subject={activeSubject}
+              onBack={() => handleNavigate('core-subjects')}
+            />
+          )}
 
-        {activePane === 'aptitude' && (
-          <AptitudeView
-            quizState={quizState}
-            onSelectAnswer={handleSelectQuizAnswer}
-            onEvaluate={handleEvaluateQuiz}
-            onAdvanceLevel={handleAdvanceQuizLevel}
-            onResetLevel={handleResetQuizLevel}
-          />
-        )}
+          {activePane === 'aptitude' && (
+            <AptitudeView
+              quizState={quizState}
+              onSelectAnswer={handleSelectQuizAnswer}
+              onEvaluate={handleEvaluateQuiz}
+              onAdvanceLevel={handleAdvanceQuizLevel}
+              onResetLevel={handleResetQuizLevel}
+            />
+          )}
 
-        {activePane === 'hr' && (
-          <HrInterviewView
-            hrState={hrState}
-            onSelectLevel={handleSelectHrLevel}
-            onSaveDraft={handleSaveHrDraft}
-            onToggleAnswer={handleToggleHrAnswer}
-            onToggleCompleted={handleToggleHrCompleted}
-            onStepQuestion={handleStepHrQuestion}
-          />
-        )}
+          {activePane === 'hr' && (
+            <HrInterviewView
+              hrState={hrState}
+              onSelectLevel={handleSelectHrLevel}
+              onSaveDraft={handleSaveHrDraft}
+              onToggleAnswer={handleToggleHrAnswer}
+              onToggleCompleted={handleToggleHrCompleted}
+              onStepQuestion={handleStepHrQuestion}
+            />
+          )}
+        </Suspense>
       </main>
     </div>
   );
