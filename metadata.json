@@ -1,0 +1,6 @@
+{
+  "name": "Smart Learning Portal",
+  "description": "Interactive computer science, coding challenge, aptitude, reasoning, and HR interview preparation portal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
